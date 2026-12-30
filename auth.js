@@ -1,0 +1,7 @@
+export async function hash(value){const data=new TextEncoder().encode(value);const digest=await crypto.subtle.digest('SHA-256',data);return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+export async function sign(payload,secret){const body=btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/=/g,'');const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);const sig=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(body));const token=[...new Uint8Array(sig)].map(x=>x.toString(16).padStart(2,'0')).join('');return body+'.'+token}
+export async function verify(token,secret){if(!token)return null;const [body,sig]=token.split('.');if(!body||!sig)return null;const expected=await sign(JSON.parse(decodeURIComponent(escape(atob(body)))),secret);return expected===token?JSON.parse(decodeURIComponent(escape(atob(body)))):null}
+export function json(data,status=200,headers={}){return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json;charset=utf-8',...headers}})}
+export function cookie(token,maxAge=60*60*24*14){return `ty_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`}
+export function readCookie(request){return (request.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ty_session='))?.slice(11)||''}
+export async function current(request,env){const p=await verify(readCookie(request),env.SESSION_SECRET);if(!p||p.exp<Date.now())return null;return p}
